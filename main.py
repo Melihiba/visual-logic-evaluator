@@ -1,46 +1,79 @@
-# 1. Temel mantık kapıları
-def hesapla(sol, operator, sag):
-    if operator == "AND":
-        return sol & sag
+# İşlem önceliği: NOT > AND > XOR > OR
+ONCELIK = {"NOT": 4, "AND": 3, "XOR": 2, "OR": 1}
 
-    elif operator == "OR":
-        return sol | sag
+# 1. Lexer (Tokenizer): Metni anlamlı parçalara ayırır
+def tokenize(ifade):
+    # Parantezlerin etrafına boşluk ekleyerek ayrışmalarını sağlıyoruz
+    duzenli = ifade.upper().replace("(", " ( ").replace(")", " ) ")
+    return duzenli.split()
 
-    elif operator == "XOR":
-        return sol ^ sag
+# 2. Parser (Shunting-Yard): İşlem önceliği ve parantezleri çözer (Infix -> Postfix)
+def infix_to_postfix(tokens):
+    cikti = []
+    yigin = []
 
-    else:
-        raise ValueError(f"Bilinmeyen operatör: {operator}")
+    for token in tokens:
+        if token == "(":
+            yigin.append(token)
+        elif token == ")":
+            while yigin and yigin[-1] != "(":
+                cikti.append(yigin.pop())
+            yigin.pop()  # '(' karakterini yığından at
+        elif token in ONCELIK:
+            # NOT sağdan sola, diğerleri soldan sağa birleşir
+            while yigin and yigin[-1] in ONCELIK:
+                if (token != "NOT" and ONCELIK[yigin[-1]] >= ONCELIK[token]) or (
+                    token == "NOT" and ONCELIK[yigin[-1]] > ONCELIK[token]
+                ):
+                    cikti.append(yigin.pop())
+                else:
+                    break
+            yigin.append(token)
+        else:
+            # Değişken (A, B, C...)
+            cikti.append(token)
 
+    while yigin:
+        cikti.append(yigin.pop())
 
+    return cikti
 
-# 2. Metni parçalama (Basit tokenizer)
-def ifade_coz(ifade, degerler):
-    parcalar = ifade.upper().split() # A and B -> ['A', 'AND', 'B']
+# 3. Evaluator (Sayısal Tasarım): Postfix ifadeyi yığınla hesaplar
+def postfix_coz(postfix, degerler):
+    yigin = []
 
-    if len(parcalar) != 3:
-        raise ValueError("Şimdilik sadece 'A AND B' formatında 3 parça girian")
+    for token in postfix:
+        if token == "NOT":
+            a = yigin.pop()
+            yigin.append(1 - a)  # 0 -> 1, 1 -> 0
+        elif token in ("AND", "OR", "XOR"):
+            sag = yigin.pop()
+            sol = yigin.pop()
+            if token == "AND":
+                yigin.append(sol & sag)
+            elif token == "OR":
+                yigin.append(sol | sag)
+            elif token == "XOR":
+                yigin.append(sol ^ sag)
+        else:
+            yigin.append(degerler[token])
 
-    sol_degisken, operator, sag_degisken = parcalar
+    return yigin[0]
 
-    sol_deger = degerler[sol_degisken]
-    sag_deger = degerler[sag_degisken]
-
-    return hesapla(sol_deger, operator, sag_deger)
-
-
-
-# 3. Kullanıcı etkileşimi (Test alanı)    
 if __name__ == "__main__":
-    ifade = input("Mantıksal ifadeyi girin (Örn: A AND B): ")
-    a = int(input("A degeri (0 ya da 1): "))
-    if a != 0 or 1:
-        raise ValueError("Lütfen 0 veya 1 değerlerini giriniz!")
-    b = int(input("B degeri (0 ya da 1): "))
-    if b != 0 or 1:
-        raise ValueError("Lütfen 0 veya 1 değerlerini giriniz!")
-    degerler = {"A": a, "B": b}
-    sonuc = ifade_coz (ifade, degerler)
+    ifade = input("Mantıksal ifadeyi girin (Örn: (A AND B) OR (NOT C)): ")
+    tokens = tokenize(ifade)
+    
+    # İfadedeki benzersiz değişkenleri otomatik bul
+    degiskenler = sorted({t for t in tokens if t not in ONCELIK and t not in ("(", ")")})
+    
+    degerler = {}
+    for d in degiskenler:
+        degerler[d] = int(input(f"{d} değeri (0 veya 1): "))
 
-    print(f"Sonuc: {sonuc}")
+    postfix = infix_to_postfix(tokens)
+    sonuc = postfix_coz(postfix, degerler)
+
+    print(f"Postfix hali : {' '.join(postfix)}")
+    print(f"Sonuç        : {sonuc}")
     
